@@ -1,0 +1,12 @@
+.build/
+build/
+.DS_Store
+
+# Xcode machine-specific files and signing material
+xcuserdata/
+*.xcuserstate
+DerivedData/
+*.ipa
+*.mobileprovision
+*.mobileconfig
+*.p12

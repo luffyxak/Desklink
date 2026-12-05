@@ -1,0 +1,34 @@
+name: Build DeskLink
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  apple-builds:
+    name: macOS app and unsigned iPhone app
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Test the local bridge
+        run: |
+          go test -race ./Bridge
+          go vet ./Bridge
+      - name: Build the Mac app
+        run: ./scripts/build.sh
+      - name: Build the iPhone project without signing
+        run: |
+          xcodebuild -project iPhone/DeskLinkPhone.xcodeproj \
+            -scheme DeskLinkPhone \
+            -configuration Debug \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath .build/ios CODE_SIGNING_ALLOWED=NO build

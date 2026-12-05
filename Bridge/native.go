@@ -1,0 +1,112 @@
+package main
+
+/*
+#include <stdlib.h>
+*/
+import "C"
+import (
+	"encoding/json"
+	"fmt"
+	"net"
+	"regexp"
+	"sync"
+	"unsafe"
+)
+
+var current struct {
+	sync.RWMutex
+	s          *session
+	generation uint64
+}
+var localName = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.local$`)
+
+func result(v any) *C.char { b, _ := json.Marshal(v); return C.CString(string(b)) }
+
+//export deskPrepare
+func deskPrepare(dir, host *C.char) *C.char {
+	h := C.GoString(host)
+	if !localName.MatchString(h) {
+		return C.CString("Set a local hostname in System Settings > General > Sharing.")
+	}
+	_, err := identity(C.GoString(dir), h)
+	if err != nil {
+		return C.CString(err.Error())
+	}
+	return nil
+}
+
+//export deskStart
+func deskStart(dir, host *C.char, allow C.int) *C.char {
+	current.Lock()
+	defer current.Unlock()
+	if current.s != nil {
+		return result(map[string]string{"error": "A session is already open."})
+	}
+	h := C.GoString(host)
+	if !localName.MatchString(h) {
+		return result(map[string]string{"error": "Invalid Mac local hostname."})
+	}
+	n, err := localNetwork()
+	if err != nil {
+		return result(map[string]string{"error": err.Error()})
+	}
+	cert, err := identity(C.GoString(dir), h)
+	if err != nil {
+		return result(map[string]string{"error": err.Error()})
+	}
+	s := newSession(net.JoinHostPort(h, "49271"), n, allow != 0)
+	// Copy pairing data before admitting any HTTPS requests.
+	code := s.code
+	if err = listen(s, cert, n.IP); err != nil {
+		return result(map[string]string{"error": fmt.Sprintf("Could not start sharing: %v", err)})
+	}
+	current.s = s
+	current.generation++
+	return result(map[string]any{"code": code, "url": "https://" + s.host, "generation": current.generation})
+}
+
+//export deskStop
+func deskStop() {
+	current.Lock()
+	s := current.s
+	current.s = nil
+	current.Unlock()
+	if s != nil {
+		s.http.Close()
+		s.mu.Lock()
+		s.invalidate("Sharing stopped.")
+		s.mu.Unlock()
+	}
+}
+
+//export deskNext
+func deskNext() *C.char {
+	current.RLock()
+	defer current.RUnlock()
+	s := current.s
+	if s == nil {
+		return nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.checkTime()
+	if s.closed {
+		return result(event{Kind: "ended", Detail: s.reason})
+	}
+	select {
+	case e := <-s.events:
+		return result(e)
+	default:
+		return nil
+	}
+}
+
+//export deskPublish
+func deskPublish(generation C.ulonglong, data unsafe.Pointer, length C.int) {
+	current.RLock()
+	defer current.RUnlock()
+	if current.s != nil && uint64(generation) == current.generation && length > 0 && length <= 12*1024*1024 {
+		current.s.publish(C.GoBytes(data, length))
+	}
+}
+func main() {}

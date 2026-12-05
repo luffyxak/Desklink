@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleExecutable</key><string>$(EXECUTABLE_NAME)</string>
+<key>CFBundleIdentifier</key><string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+<key>CFBundleName</key><string>DeskLink</string><key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleVersion</key><string>1</string><key>CFBundleShortVersionString</key><string>1.1</string>
+<key>LSRequiresIPhoneOS</key><true/>
+<key>UIApplicationSceneManifest</key><dict><key>UIApplicationSupportsMultipleScenes</key><false/><key>UISceneConfigurations</key><dict/></dict>
+<key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationPortrait</string><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string></array>
+<key>UILaunchScreen</key><dict/>
+<key>NSBluetoothAlwaysUsageDescription</key><string>Verify your iPhone is near your paired Mac to lock when you leave and wake the display on return.</string>
+<key>UIBackgroundModes</key><array><string>bluetooth-central</string></array>
+<key>NSLocalNetworkUsageDescription</key><string>Connect to your DeskLink desktop on the same local network.</string>
+<key>CFBundleURLTypes</key><array><dict><key>CFBundleURLName</key><string>DeskLink pairing</string><key>CFBundleURLSchemes</key><array><string>desklink</string></array></dict></array>
+</dict></plist>

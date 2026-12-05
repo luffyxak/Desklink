@@ -1,0 +1,26 @@
+name: DeskLinkPhone
+options:
+  deploymentTarget:
+    iOS: "16.0"
+targets:
+  DeskLinkPhone:
+    type: application
+    platform: iOS
+    sources:
+      - path: DeskLinkPhone.swift
+      - path: PhonePresence.swift
+      - path: ../Shared/PresenceLink.swift
+      - path: Assets.xcassets
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: local.desklink.phone
+        INFOPLIST_FILE: Info.plist
+        CODE_SIGN_STYLE: Automatic
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+schemes:
+  DeskLinkPhone:
+    build:
+      targets:
+        DeskLinkPhone: all
