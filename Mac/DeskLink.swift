@@ -10,6 +10,16 @@ private struct StartReply: Decodable {
     let error, code, url: String?
     let generation: UInt64?
 }
+private struct OfferReply: Decodable {
+    let error, url, fingerprint: String?
+    let minutes: Int?
+}
+/// A short-lived plain HTTP link the iPhone can use to download this Mac's certificate profile.
+struct ProfileOffer: Equatable {
+    let url: String
+    let fingerprint: String
+    let until: Date
+}
 private struct HostEvent: Decodable {
     let kind: String
     let detail: String?
@@ -22,7 +32,11 @@ final class Host: NSObject, ObservableObject, SCContentSharingPickerObserver {
     @Published private(set) var choosingDisplay = false
     @Published var paired = false
     @Published private(set) var captureReady = false
-    @Published var allowControl = false
+    @Published var allowControl = UserDefaults.standard.bool(forKey: "DeskLink.allowControl") {
+        didSet { UserDefaults.standard.set(allowControl, forKey: "DeskLink.allowControl") }
+    }
+    @Published private(set) var profileOffer: ProfileOffer?
+    private var offerTimer: Timer?
     @Published var displayID = CGMainDisplayID()
     @Published var code = ""
     @Published var address = ""
@@ -51,7 +65,10 @@ final class Host: NSObject, ObservableObject, SCContentSharingPickerObserver {
         for name in ["com.apple.screenIsLocked","com.apple.screensaver.didstart"] {
             observe(dist, Notification.Name(name)) { [weak self] in self?.stop("Sharing ended when the Mac locked or started its screen saver.") }
         }
-        observe(NotificationCenter.default, NSApplication.willTerminateNotification) { [weak self] in self?.stop("") }
+        observe(NotificationCenter.default, NSApplication.willTerminateNotification) { [weak self] in
+            self?.stop("")
+            self?.endProfileOffer()
+        }
         observe(NotificationCenter.default, NSApplication.didChangeScreenParametersNotification) { [weak self] in
             guard let self else { return }
             self.stop("The display configuration changed. Start a new session.")
@@ -89,6 +106,32 @@ final class Host: NSObject, ObservableObject, SCContentSharingPickerObserver {
         if let service = NSSharingService(named: .sendViaAirDrop), service.canPerform(withItems: [file]) {
             service.perform(withItems: [file])
         } else { NSWorkspace.shared.activateFileViewerSelecting([file]) }
+    }
+    /// Serves the certificate profile on the local network so the iPhone can fetch it from a QR code.
+    func showProfileQR() {
+        let file: URL
+        do { file = try setupProfile() }
+        catch { message = error.localizedDescription; return }
+        guard let raw = offerProfile(dir.path, file.path) else { message = "Could not offer the certificate."; return }
+        let reply = try? JSONDecoder().decode(OfferReply.self, from: Data(take(raw).utf8))
+        guard let url = reply?.url, let fingerprint = reply?.fingerprint else {
+            message = reply?.error ?? "Could not offer the certificate."
+            return
+        }
+        let until = Date().addingTimeInterval(TimeInterval((reply?.minutes ?? 10) * 60))
+        profileOffer = ProfileOffer(url: url, fingerprint: fingerprint, until: until)
+        offerTimer?.invalidate()
+        let timer = Timer(fire: until, interval: 0, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.endProfileOffer() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        offerTimer = timer
+    }
+    func endProfileOffer() {
+        offerTimer?.invalidate()
+        offerTimer = nil
+        if profileOffer != nil { deskStopProfile() }
+        profileOffer = nil
     }
     private func readyToShare() -> Bool {
         guard consoleAvailable() else {
@@ -204,7 +247,7 @@ final class Host: NSObject, ObservableObject, SCContentSharingPickerObserver {
                 message = allowControl ? "Your iPhone can view and control this display." : "Your iPhone can view this display."
                 if capture == nil { startCapture() }
             case "input":
-                if paired, captureReady, allowControl, let input = event.input { DesktopControl(display: displayID).apply(input) }
+                if paired, captureReady, allowControl, let input = event.input { DesktopControl.perform(input, on: displayID) }
             case "ended": stop(event.detail ?? "Session ended."); return
             default: break
             }

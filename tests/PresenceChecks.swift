@@ -87,6 +87,11 @@ import IOKit.pwr_mgt
         $0[kIOPMAssertionNameKey as String] as? String == "DeskLink is listening for your iPhone"
       }) != true)
     print("PASS actual IOKit idle-sleep assertion, display-wake request and cleanup")
+    precondition(NearbyPhone.isApple(Data([0x4C, 0x00, 0x10, 0x05])))
+    precondition(NearbyPhone.isApple(Data([0, 0x4C, 0x00]).dropFirst()))
+    precondition(!NearbyPhone.isApple(Data([0x06, 0x00, 0x01])))
+    precondition(!NearbyPhone.isApple(Data([0x4C])) && !NearbyPhone.isApple(nil))
+    print("PASS nearby iPhone filter accepts Apple advertisements only")
     if CommandLine.arguments.contains("--radio") { checkMacRadio() }
   }
   static func checkMacRadio() {

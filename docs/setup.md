@@ -1,87 +1,157 @@
-# DeskLink setup and troubleshooting
+# DeskLink setup guide
 
 [Back to DeskLink](../README.md)
 
-## Walk-away lock and return wake
+## Install the Mac app
 
-DeskLink can lock your Mac when your paired iPhone leaves the desk and wake the display when the phone returns. macOS then accepts Touch ID whenever your account is eligible. After a restart or when macOS requires it, use the Mac password. The native iPhone companion also includes a Desktop tab for mirroring.
+1. Download **DeskLink-mac.zip** from [Releases](https://github.com/luffyxak/Desklink/releases/latest). Every build on the [Actions page](https://github.com/luffyxak/Desklink/actions) also has it under **Artifacts** if you are signed in to GitHub.
+2. Unzip it and move **DeskLink.app** to Applications.
+3. Open it. macOS blocks it the first time because it is not notarized. Open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**. If you prefer Terminal, `xattr -dr com.apple.quarantine /Applications/DeskLink.app` does the same.
 
-1. Open **iPhone/DeskLinkPhone.xcodeproj** in full Xcode with iPhone support. In the **DeskLinkPhone** target’s **Signing & Capabilities**, select your development team. If Xcode asks for a unique bundle identifier, change the target’s identifier to one owned by your team. Select your connected iPhone as the run destination and press **Run**. Follow the iPhone’s trust and Developer Mode prompts if shown. The existing Safari viewer remains available for mirroring.
-2. On the Mac, open **Walk-away lock → Pair iPhone**. Allow DeskLink to use Bluetooth and Accessibility if macOS prompts. On iPhone, scan the Mac QR code with Camera, open DeskLink, tap **Pair this Mac**, and allow Bluetooth. You can also enter the 32-character code in the iPhone app. This Bluetooth feature works independently of the Wi-Fi mirroring profile.
-3. Stand or sit where you normally use the Mac with the phone in its usual pocket. Wait for **Armed**. If the Mac shows verified readings but stays waiting, select **Calibrate at desk** and allow two more readings. Bluetooth signal strength varies with pockets, walls, and radio conditions.
-4. With the Mac lid open, walk away carrying your iPhone. The Mac requests its native lock after about 15 seconds of weak or missing signal. Returning with two consecutive nearby readings wakes the display. Use the Mac’s Touch ID sensor to finish unlocking. The Mac reports an error if it cannot confirm the native lock.
-5. Minimize DeskLink while using protection. Closing its window quits the app. **Stop protection** releases the Mac’s idle-sleep assertion. The pairing is remembered, and you can choose **Enable protection** next time you launch the Mac app.
+The download is built for Apple silicon and needs macOS 14 or later. On an Intel Mac, [build from source](#build-from-source).
 
-**Power and background operation.** While protection is enabled, the Mac stays awake through ordinary idle time so Bluetooth can run while the display sleeps. This uses additional battery. A closed lid, deliberate system sleep, or low battery can still put the Mac to sleep. Wake it normally in those cases. The iPhone app uses Core Bluetooth’s background central role and reconnects to the paired Mac. If you force-quit it, open it again. A radio outage can look like walking away and trigger the lock. [Apple’s idle-sleep assertion](https://developer.apple.com/documentation/iokit/kiopmassertiontypepreventuseridlesystemsleep) · [Core Bluetooth background operation](https://developer.apple.com/library/archive/documentation/NetworkingInternetWeb/Conceptual/CoreBluetooth_concepts/CoreBluetoothBackgroundProcessingForIOSApps/PerformingTasksWhileYourAppIsInTheBackground.html)
+DeskLink shows a window and a menu bar icon. Closing the window keeps DeskLink running in the menu bar. Use **Quit DeskLink** in the menu bar to stop it.
 
-**How pairing works.** The QR code contains a random pairing secret. The Mac advertises a derived Bluetooth service identifier. The iPhone reports signal strength in response to authenticated challenges, and the Mac accepts a response only for an outstanding challenge from that connection. The phone keeps its pairing in Keychain. The Mac uses a user-private pairing file. The first strong readings arm protection. A return issues a display-wake request only. The native lock and authentication screen belong to macOS. [Mac lock shortcut](https://support.apple.com/en-by/102650) · [Apple’s display-wake API](https://developer.apple.com/documentation/iokit/1557127-iopmassertiondeclareuseractivity)
+## Let Safari trust your Mac (once per iPhone)
 
-## First desktop mirroring connection
+DeskLink makes its own certificate so the connection between your iPhone and Mac is encrypted. Your iPhone needs to trust that certificate once.
 
-Desktop mirroring works in Safari on iPhone and needs no Xcode. The separate walk-away lock uses a native Bluetooth companion. Installing it requires a signed iPhone build. A build distributed through TestFlight can be installed on the phone without Xcode on the Mac. [Apple TestFlight](https://developer.apple.com/testflight/)
+1. Put the Mac and iPhone on the same Wi-Fi. Guest networks often block devices from reaching each other, so use your normal network.
+2. In DeskLink, open **iPhone setup** and click **Show setup code**.
+3. Scan the QR code with the iPhone Camera and tap the banner. Safari asks to download a configuration profile. Tap **Allow**.
+4. Open **Settings**. Tap **Profile Downloaded** near the top (or go to **General → VPN & Device Management**), choose the DeskLink profile and tap **Install**.
+5. Open **General → About → Certificate Trust Settings** and turn on the DeskLink certificate.
 
-1. Connect your unlocked Mac and iPhone to the same private Wi-Fi. A Mac on wired Ethernet also works if the phone can reach it on the same subnet.
-2. In DeskLink on the Mac, open **Set up this iPhone** and choose **AirDrop certificate**. Send **DeskLink.mobileconfig** directly to your own iPhone. If Finder opens, use Finder’s Share → AirDrop. This profile contains one public certificate for your Mac.
-3. Accept the file on iPhone. In Settings, open **Profile Downloaded** (or General → VPN & Device Management), select the DeskLink profile for your Mac, and install it. Then open **General → About → Certificate Trust Settings** and enable full trust for that DeskLink certificate. This gives Safari a way to verify this particular Mac over HTTPS. [Apple’s certificate trust instructions](https://support.apple.com/en-ie/102390)
-4. Click **Start sharing**, then choose your display and confirm sharing in the macOS screen picker. This confirms screen access for the session. Turn on **Allow iPhone to control the Mac** before starting if you want touch and keyboard input, and grant this copy of DeskLink Accessibility access. Allow local network access if prompted. [Apple’s screen-sharing picker](https://developer.apple.com/documentation/screencapturekit/sccontentsharingpicker)
-5. Scan the QR code with the iPhone Camera or open the displayed address in Safari. Type the eight digits shown on the Mac. The code lasts three minutes. After five incorrect entries, start a new session on the Mac.
-6. To keep an app icon, open the sharing address in Safari, tap **Share → Add to Home Screen**, enable **Open as Web App** if offered, and tap **Add**. Open the icon and use a fresh pairing code if prompted. [Apple’s Home Screen instructions](https://support.apple.com/en-lamr/guide/iphone/iphea86e5236/ios)
+The setup link only works on your local network and closes after 10 minutes. The Mac window shows the start of the certificate's SHA-256 fingerprint. If you want to be sure the profile came from your Mac, compare it with the fingerprint shown in **Settings → General → VPN & Device Management → DeskLink → More Details**.
 
-## Using your desktop
+If the QR code doesn't work on your network, click **Use AirDrop instead** and send **DeskLink.mobileconfig** to your iPhone. Then continue from step 4.
 
-Rotate the phone for a larger desktop view. Select **Click**, **Double-click**, or **Right-click**, then tap the item on the display. **Drag** sends the drag when you lift your finger. **Scroll** sends a vertical swipe to the area under your finger. Pinch to zoom for small Mac controls.
+## Share your screen
 
-Tap the desired Mac text field, enter text in **Type on your Mac**, and tap **Send**. **Keys and shortcuts** includes Return, Backspace, arrows, Spotlight, app switching, and copy/paste using the Mac’s clipboard.
+1. If you want to control the Mac, turn on **Allow iPhone to control the Mac** first. macOS asks you to allow DeskLink under Accessibility the first time.
+2. Click **Start sharing** and pick a display in the macOS picker.
+3. Scan the QR code with the iPhone Camera, or type the address shown into Safari.
+4. Type the eight-digit code from the Mac. It lasts three minutes and allows five tries.
 
-**Stop sharing** on the Mac or **Disconnect** on the phone ends the session. A Mac lock, sleep, user switch, or display configuration change also triggers teardown. After a disconnect, start a fresh session on the Mac. A backgrounded viewer times out after 90 seconds without requests. Each session has a one-hour maximum lifetime. Desktop mirroring requires an awake, unlocked Mac. Walk-away protection continues listening after the session locks.
+To keep DeskLink on your Home Screen, tap **Share → Add to Home Screen** in Safari.
+
+**Stop sharing** on the Mac or **Disconnect** on the iPhone ends the session. Sharing also ends when the Mac locks or sleeps, after 90 seconds with the viewer in the background, or after one hour.
+
+## Using the desktop
+
+Pick a pointer mode under the picture:
+
+| Mode | What it does |
+| --- | --- |
+| Click | Tap to click. Press and hold to right-click. |
+| Trackpad | Slide a finger anywhere on the picture to move the pointer, then tap to click where the pointer is. Good for small buttons. |
+| Double | Tap to double-click. |
+| Right | Tap to right-click. |
+| Drag | Trace from an item to where it should go and lift. |
+| Scroll | Swipe up or down over the area to scroll. |
+
+Pinch to zoom in on small controls. Turn the phone sideways for a bigger picture, or tap **Hide controls** to give the picture the whole screen.
+
+To type, tap a text field on the Mac first, then use **Type on your Mac**. **Keys and shortcuts** has Return, arrows, copy, cut, paste, find, Spotlight, app switching, Mission Control, closing a window and **Lock Mac**.
+
+If Wi-Fi drops for a moment, the last picture stays on screen, greyed out, while DeskLink reconnects.
+
+## Walk-away lock
+
+DeskLink locks the Mac when your iPhone leaves the desk and wakes the display when you come back. macOS handles the lock screen, so you unlock with Touch ID or your password as usual.
+
+### Without an iPhone app
+
+1. Open **Walk-away lock** and click **Use my iPhone, no app**.
+2. Allow Bluetooth if macOS asks.
+3. Pick your iPhone from the list. The strongest signal is at the top.
+
+This works when the iPhone is signed in to the same Apple Account as the Mac. Apple devices change their Bluetooth address every few minutes for privacy, and only devices on the same account can keep recognizing each other. If the list never shows your iPhone, use the iPhone app instead.
+
+### With the iPhone app
+
+The iPhone app proves it is your phone with a shared secret, so it is the stricter option. Install it first (see [the iPhone app](#the-iphone-app)).
+
+1. Stop screen sharing, so the pairing code isn't shown on a shared screen.
+2. Open **Walk-away lock** and click **Pair the iPhone app**.
+3. Scan the QR code with the iPhone Camera, open DeskLink and tap **Pair this Mac**. Allow Bluetooth.
+
+### Getting it right
+
+Sit where you normally work, with the phone where you normally keep it. Wait until DeskLink shows **Armed**. If it keeps waiting, click **Calibrate at desk**.
+
+When you walk away, the Mac locks after about 15 seconds of weak or missing signal. When you come back, the display wakes.
+
+While the lock is on, DeskLink keeps the Mac from going to sleep on its own, so it can notice when you return. This uses more battery. Closing the lid still puts the Mac to sleep. Bluetooth trouble can look like you walked away and lock the Mac.
+
+## The iPhone app
+
+You don't need the iPhone app for mirroring, control or the no-app walk-away lock. It adds the stricter walk-away lock and a Desktop tab.
+
+Apple only lets an iPhone run signed apps:
+
+- **TestFlight or the App Store** need a paid Apple Developer Program membership. There is no public TestFlight build of DeskLink.
+- **Sideloading.** Every build produces **DeskLinkPhone-unsigned.ipa** under Artifacts (and on Releases). A sideloading tool such as Sideloadly or AltStore signs it with your own Apple ID and installs it. With a free Apple ID, the app stops opening after 7 days until you sign it again, and you can have 3 such apps at a time.
+- **Xcode.** Open `iPhone/DeskLinkPhone.xcodeproj`, pick your team under **Signing & Capabilities** (change the bundle identifier if Xcode asks), choose your iPhone and click **Run**.
+
+The app needs iOS 16 or later.
 
 ## What the connection covers
 
-- One selected display at a time, including normal Mac applications, Finder, and the menu bar. ScreenCaptureKit supplies JPEG frames up to 1600 pixels on the long edge, configured for a maximum of 12 frames per second. Actual frame rate depends on the desktop and network. Audio is outside this version’s scope. Protected media and system-controlled surfaces follow macOS capture rules. [Apple’s capture documentation](https://developer.apple.com/documentation/screencapturekit/capturing-screen-content-in-macos)
-- The QR code contains the local HTTPS address. Pairing requires the separate one-time code. The server grants one browser session a secure HTTP-only cookie and accepts input only when the Mac owner enabled control. Frame data stays in memory.
-- Start sharing binds a listener on TCP 49271 on a private IPv4 Wi-Fi or Ethernet address. The host checks the peer subnet, hostname, and origin for actions. Reachability on the local network does not measure the physical distance between devices.
-- Apple documents Auto Unlock of a Mac with Apple Watch and a separate, Apple-controlled remote session for iPhone Mirroring. DeskLink uses the current unlocked Mac login and does not provide physical proximity unlock for either device. [Apple Platform Security](https://support.apple.com/en-mo/guide/security/sec6ab47ebfc/web) · [iPhone Mirroring](https://support.apple.com/en-us/120421)
+- DeskLink shares one display at a time as JPEG pictures, up to 1600 pixels on the long side and 12 frames a second. There is no sound.
+- The server listens on port 49271 on your Wi-Fi or Ethernet address, uses HTTPS with a certificate only your Mac has, and accepts one iPhone per session. It checks that requests come from your local network.
+- The setup link uses plain HTTP on port 49270 because the iPhone can't trust the Mac yet. It serves only the public certificate, at a random address, to devices on your network, and closes after 10 minutes. The fingerprint check above lets you confirm the profile wasn't swapped.
+- Frames stay in memory. Nothing goes through the internet.
+- The certificate and the server's private key are in `~/Library/Application Support/DeskLink/`. The key used to make the certificate is thrown away after setup. To stop trusting your Mac, remove the DeskLink profile under **Settings → General → VPN & Device Management**.
 
 ## Connection help
 
-| What you see | What to check |
+| What you see | What to try |
 | --- | --- |
-| Safari cannot verify the website | Check that the address exactly matches the one in the Mac window. Install the certificate received directly from this Mac and enable trust. A Mac local-hostname change or annual certificate renewal requires sending the new certificate. |
-| Safari cannot find the Mac | Keep DeskLink sharing. Check Wi-Fi, local network permissions, the Mac firewall’s incoming application permission, and whether the network permits Bonjour and connections between clients. Guest Wi-Fi or a VPN can isolate devices. |
-| A code has expired or the phone was already paired | Click Stop sharing and then Start sharing to issue a new code. Pair inside the Home Screen app if that is where you will use it. |
-| An old Screen Recording grant does not apply | Click **Start sharing** and confirm the display in the macOS picker. |
-| Only viewing is available | Start a new session with remote control enabled and grant the current DeskLink build Accessibility permission on the Mac. If the old entry stays enabled but input is blocked after a rebuild, remove that DeskLink entry and add the current app again. |
+| Safari can't verify the website | Install the profile from this Mac and turn on trust in Certificate Trust Settings. After the Mac's name changes, or once a year, install the new profile. |
+| Safari can't find the Mac | Keep DeskLink sharing. Check that both are on the same Wi-Fi, that the Mac firewall allows DeskLink, and that no VPN is on. Guest networks often block this. |
+| The setup QR code doesn't open | Your network may block it. Use **Use AirDrop instead**. |
+| The code expired | Click **Stop sharing**, then **Start sharing** for a new code. |
+| Only viewing works | Turn on control before sharing and allow DeskLink under **Privacy & Security → Accessibility**. After installing a new build, remove the old DeskLink entry there and add it again. |
+| The walk-away lock can't see my iPhone | Check that Bluetooth is on and the phone uses the same Apple Account, or use the iPhone app. |
 
-The public certificate and a private server identity are stored under **~/Library/Application Support/DeskLink/**. The certificate authority’s private signing key exists only during initial generation. Only the server leaf key is retained. To remove phone trust, remove the installed DeskLink profile under **Settings → General → VPN & Device Management**. You can also revoke the Mac app’s permissions in Privacy & Security.
+## Build from source
 
-## Build and verification
-
-The Mac package on GitHub Releases is built for Apple silicon. The build script targets the architecture of the Mac that runs it. The iPhone companion targets iOS 16 or newer and requires an iPhone development build for device installation. To rebuild, use a Mac with a macOS 15.2 or newer SDK and Go 1.24 or newer. The build uses local ad-hoc signing. A release archive downloaded from GitHub is not notarized. If macOS blocks it, build from source on your Mac. Rebuilding can invalidate Accessibility grants for previous ad-hoc builds.
+You need Go 1.24 or later and the Xcode Command Line Tools with the macOS 15.2 SDK or newer. Full Xcode is only needed for the iPhone app.
 
 ```sh
+xcode-select --install
 ./scripts/build.sh
-./scripts/test-presence.sh
-go test -race ./Bridge
-go vet ./Bridge
+open build/DeskLink.app
 ```
 
-The optional end-to-end test needs Python with Playwright and its WebKit browser installed. Run it in an unlocked graphical Mac login with existing screen recording and input permissions for the test runner. Keep its disposable window in front while it runs. The test creates a temporary identity, pairs a mobile WebKit viewport, checks live image pixels and real native input, then disconnects and removes its temporary files. It leaves the system trust store alone.
+The app is built for the Mac you build on and signed ad hoc. Each rebuild may need Accessibility allowed again.
+
+### Checks
+
+```sh
+go test -race ./Bridge
+go vet ./Bridge
+./scripts/test-presence.sh
+```
+
+GitHub Actions runs these on every push and pull request, builds the Mac app and the unsigned iPhone app, and keeps both as downloads. Pushing a tag that starts with `v`, such as `v0.2.0`, also attaches them to a GitHub release.
+
+The end-to-end test drives the real server from mobile WebKit and sends real clicks and typing to a throwaway window. It needs Python with Playwright, an unlocked Mac, and screen recording and input permission for Terminal.
 
 ```sh
 playwright install webkit
 ./scripts/test-phone.sh
 ```
 
-If Playwright uses a different Python installation, set **DESKLINK_PYTHON** to that interpreter. The browser test uses a disposable trust exception in its isolated WebKit context. It separately verifies the real server’s TLS certificate against the generated public root with curl. First-time iOS profile installation, Home Screen installation, and touch behavior on physical hardware require an iPhone.
-
-The presence checks exercise real pairing packets, invalid and replayed replies, time-based locking and return decisions, and the Mac power APIs while the display is already awake. The pocket-to-lock, screen-off-to-wake, and Touch ID sequence requires a physical iPhone and Mac.
+Set `DESKLINK_PYTHON` if Playwright is installed for a different Python.
 
 ## Project files
 
 | Path | Contents |
 | --- | --- |
-| [Mac](../Mac) | SwiftUI host, ScreenCaptureKit, cursor and keyboard control, Bluetooth, and display wake |
-| [Bridge](../Bridge) | Go HTTPS server and embedded iPhone web client |
-| [iPhone](../iPhone) | SwiftUI companion, assets, Xcode project, and shared scheme |
-| [Shared](../Shared) | Authenticated Bluetooth presence messages used by both native apps |
-| [scripts](../scripts) and [tests](../tests) | Build, protocol, power, and mobile WebKit checks |
+| [Mac](../Mac) | SwiftUI app, screen capture, pointer and keyboard control, Bluetooth and display wake |
+| [Bridge](../Bridge) | Go HTTPS server, setup link and the Safari viewer |
+| [iPhone](../iPhone) | SwiftUI iPhone app and Xcode project |
+| [Shared](../Shared) | Signed Bluetooth messages used by both apps |
+| [scripts](../scripts) and [tests](../tests) | Build scripts and checks |

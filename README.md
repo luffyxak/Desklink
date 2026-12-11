@@ -1,51 +1,61 @@
 <div align="center">
-  <img src="Bridge/web/icon.png" width="100" height="100" alt="DeskLink logo">
+  <img src="Bridge/web/icon.png" width="96" height="96" alt="DeskLink logo">
   <h1>DeskLink</h1>
-  <p>See and control your Mac desktop from your iPhone.</p>
-  <p><a href="https://github.com/luffyxak/Desklink/releases/latest">Download for Mac</a> · <a href="docs/setup.md">Setup guide</a> · <a href="iPhone/DeskLinkPhone.xcodeproj">iPhone Xcode project</a></p>
+  <p>See and control your Mac from your iPhone, and lock it when you walk away.</p>
+  <p><a href="https://github.com/luffyxak/Desklink/releases/latest">Download for Mac</a> · <a href="docs/setup.md">Setup guide</a> · <a href="docs/setup.md#connection-help">Help</a></p>
 </div>
 
-DeskLink runs on your Mac and shares a display over your local network. Open the viewer in iPhone Safari to use Finder, open Mac apps, type, and control the pointer. The optional native iPhone companion can tell your Mac when you walk away and when you return.
+DeskLink runs on your Mac and shares one display over your Wi-Fi. You open it in Safari on your iPhone, so there is nothing to install on the phone for mirroring and control. The walk-away lock works with no iPhone app too, as long as the phone uses the same Apple Account as the Mac.
 
 <p align="center">
-  <img src="docs/images/iphone-pairing.png" width="285" alt="DeskLink on iPhone showing the eight-digit pairing screen">
+  <img src="docs/images/iphone-pairing.png" width="285" alt="DeskLink on iPhone showing the pairing screen">
 </p>
 
-## What you can do
+## What it does
 
-| Feature | How it works |
-| --- | --- |
-| **Mirror your desktop** | Choose a display in the macOS sharing picker and open the local viewer in iPhone Safari. No iPhone app install is required. |
-| **Control Mac apps** | Enable remote control on the Mac, then click, drag, scroll, type, and send keyboard shortcuts from your iPhone. |
-| **Lock when you leave** | Pair the native iPhone companion over Bluetooth. DeskLink requests the macOS lock after about 15 seconds of weak or missing signal. |
-| **Wake when you return** | A verified nearby phone wakes the display while the Mac is still awake. Unlock the Mac with Touch ID or your password. |
+- **Mirror a display.** Pick a display in the macOS sharing picker and watch it live in iPhone Safari.
+- **Control the Mac.** Click, right-click, drag, scroll, type and send shortcuts. Trackpad mode moves the pointer like a laptop trackpad, and a long press right-clicks.
+- **Lock when you leave.** The Mac locks after about 15 seconds without your iPhone nearby, and wakes the display when you come back. You still unlock with Touch ID or your password.
+- **Stay out of the way.** DeskLink lives in the menu bar, so closing the window keeps sharing and the walk-away lock running.
 
-## Start mirroring
+## Get started
 
-1. Download the Apple silicon preview from [GitHub Releases](https://github.com/luffyxak/Desklink/releases/latest), or [build the Mac app from source](#build-from-source). Open **DeskLink.app**.
-2. Put both devices on the same Wi-Fi. On your first connection, AirDrop the certificate profile from DeskLink, then install and trust it on your iPhone. [Certificate setup](docs/setup.md#first-desktop-mirroring-connection)
-3. Click **Start sharing**, choose a display in the macOS picker, and confirm. Enable **Allow iPhone to control the Mac** before sharing if you want input, then grant Accessibility access when prompted.
-4. Scan the Mac’s QR code and enter the separate eight-digit code in Safari. Use **Share → Add to Home Screen** to keep the viewer as an icon.
+You need a Mac with Apple silicon on macOS 14 or later, and an iPhone on the same Wi-Fi.
 
-DeskLink uses HTTPS on your local network, a short-lived pairing code, and one viewer per session. **Stop sharing** ends the session. Mirroring also stops when the Mac locks or sleeps.
+1. Download **DeskLink-mac.zip** from [Releases](https://github.com/luffyxak/Desklink/releases/latest), unzip it and move **DeskLink.app** to Applications. The app is not notarized, so the first time macOS blocks it: open **System Settings → Privacy & Security** and click **Open Anyway**.
+2. In DeskLink, click **Show setup code** under **iPhone setup** and scan the QR code with the iPhone Camera. Safari downloads a small profile that lets it trust this Mac. Install it in Settings, then turn on full trust under **General → About → Certificate Trust Settings**. The setup guide walks through it with the exact screens.
+3. Click **Start sharing** and pick a display. Turn on **Allow iPhone to control the Mac** first if you want to control it.
+4. Scan the sharing QR code and type the eight-digit code into Safari.
 
-## Set up walk-away lock
+You only do step 2 once per iPhone. [Full setup guide](docs/setup.md)
 
-Open **DeskLinkPhone.xcodeproj** in full Xcode, select your signing team and connected iPhone, and run the **DeskLinkPhone** scheme. In the Mac app, open **Walk-away lock → Pair iPhone** and scan that pairing QR and confirm in the companion.
+## Walk-away lock
 
-The project includes the SwiftUI app, app icon, Info.plist, shared Swift source, and a checked-in Xcode scheme. It targets iOS 16 or later. Device installation requires your signing team. The Mac must stay awake with the lid open for return detection. [Native companion setup and calibration](docs/setup.md#walk-away-lock-and-return-wake)
+Open **Walk-away lock** in the Mac app and choose one of two ways:
+
+- **Use my iPhone, no app.** DeskLink lists nearby Apple devices. Pick your iPhone. This works when the phone is signed in to the same Apple Account as the Mac, because only then can the Mac keep recognizing it.
+- **Pair the iPhone app.** The DeskLink iPhone app answers signed Bluetooth challenges, so another phone can't keep your Mac unlocked by pretending to be yours. It needs to be installed on the phone (see below).
+
+The no-app way only checks the signal of a known phone. The app way also proves that the phone is really yours. Both keep the Mac awake while they run so they can notice when you return.
+
+## The iPhone app
+
+The iPhone app is optional. Apple only lets an iPhone run apps that are signed, and that has some limits:
+
+- **TestFlight or the App Store** need a paid Apple Developer Program membership.
+- **Without Xcode or a paid account**, every build here produces **DeskLinkPhone-unsigned.ipa**. A sideloading tool such as Sideloadly or AltStore can sign it with your free Apple ID and install it. Apple makes free signing expire after 7 days and allows 3 such apps at a time.
+- **With Xcode**, open `iPhone/DeskLinkPhone.xcodeproj`, choose your team and run it on your phone.
 
 ## Build from source
 
-The Mac app runs on macOS 14 or later. Building requires Go 1.24 or later and Apple Command Line Tools or Xcode with the macOS 15.2 or newer SDK.
+You need Go 1.24 or later and the Xcode Command Line Tools, which are much smaller than Xcode. Use a version that includes the macOS 15.2 SDK or newer.
 
 ```sh
+xcode-select --install
 git clone https://github.com/luffyxak/Desklink.git
 cd Desklink
 ./scripts/build.sh
 open build/DeskLink.app
 ```
 
-The Mac download uses ad-hoc signing. If macOS blocks the downloaded preview, use the source build above. The Safari viewer needs no Xcode installation.
-
-[Build checks](https://github.com/luffyxak/Desklink/actions) · [Troubleshooting](docs/setup.md#connection-help) · [Project files](docs/setup.md#project-files)
+[Build checks](https://github.com/luffyxak/Desklink/actions) · [How it stays private](docs/setup.md#what-the-connection-covers) · [Project files](docs/setup.md#project-files)
