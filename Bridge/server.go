@@ -167,7 +167,11 @@ func (s *session) serve(w http.ResponseWriter, r *http.Request) {
 		s.expires = time.Now().Add(lifetime)
 		s.idle = time.Now().Add(idleLimit)
 		http.SetCookie(w, &http.Cookie{Name: cookieName, Value: s.token, Path: "/", HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode})
-		s.events <- event{Kind: "paired"}
+		// Never block while holding the session lock. A fresh session has an empty queue.
+		select {
+		case s.events <- event{Kind: "paired"}:
+		default:
+		}
 		w.WriteHeader(204)
 		return
 	}
@@ -249,7 +253,7 @@ func (i input) valid() bool {
 		}
 	}
 	switch i.Kind {
-	case "tap", "double", "right", "drag":
+	case "tap", "double", "right", "drag", "move":
 		return true
 	case "scroll":
 		return i.Delta >= -1600 && i.Delta <= 1600
@@ -257,30 +261,58 @@ func (i input) valid() bool {
 		return len(i.Text) > 0 && len(i.Text) <= 1024
 	case "key":
 		switch i.Key {
-		case "return", "delete", "tab", "escape", "left", "right", "up", "down", "copy", "paste", "selectAll", "undo", "spotlight", "switchApp":
+		case "return", "delete", "tab", "escape", "left", "right", "up", "down", "copy", "cut", "paste", "selectAll", "undo", "find", "spotlight", "switchApp", "closeWindow", "missionControl", "lock":
 			return true
 		}
 	}
 	return false
+}
+
+type candidate struct {
+	name    string
+	flags   net.Flags
+	network *net.IPNet
+}
+
+// pickNetwork prefers a private address on a running Wi-Fi or Ethernet interface.
+// A self-assigned 169.254 address is used only when nothing better exists.
+func pickNetwork(list []candidate) (*net.IPNet, error) {
+	var fallback *net.IPNet
+	for _, c := range list {
+		if len(c.name) < 3 || c.name[:2] != "en" || c.flags&net.FlagUp == 0 || c.flags&net.FlagRunning == 0 || c.flags&net.FlagPointToPoint != 0 {
+			continue
+		}
+		n := c.network
+		if n == nil || n.IP.To4() == nil {
+			continue
+		}
+		if n.IP.IsPrivate() {
+			return n, nil
+		}
+		if fallback == nil && n.IP.IsLinkLocalUnicast() {
+			fallback = n
+		}
+	}
+	if fallback != nil {
+		return fallback, nil
+	}
+	return nil, fmt.Errorf("Connect the Mac to a private Wi-Fi or Ethernet network, then try again.")
 }
 func localNetwork() (*net.IPNet, error) {
 	list, err := net.Interfaces()
 	if err != nil {
 		return nil, err
 	}
+	var all []candidate
 	for _, iface := range list {
-		if len(iface.Name) < 3 || iface.Name[:2] != "en" || iface.Flags&net.FlagUp == 0 {
-			continue
-		}
 		addrs, _ := iface.Addrs()
 		for _, a := range addrs {
-			n, ok := a.(*net.IPNet)
-			if ok && n.IP.To4() != nil && (n.IP.IsPrivate() || n.IP.IsLinkLocalUnicast()) {
-				return n, nil
+			if n, ok := a.(*net.IPNet); ok {
+				all = append(all, candidate{iface.Name, iface.Flags, n})
 			}
 		}
 	}
-	return nil, fmt.Errorf("Connect the Mac to a private Wi-Fi or Ethernet network, then try again.")
+	return pickNetwork(all)
 }
 func listen(s *session, cert tls.Certificate, ip net.IP) error {
 	ln, err := net.Listen("tcp4", net.JoinHostPort(ip.String(), "49271"))

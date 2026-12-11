@@ -88,6 +88,12 @@ final class DesktopStream: NSObject, SCStreamOutput, SCStreamDelegate {
 }
 
 struct DesktopControl {
+    // Input runs off the main thread so a drag's pauses never stall the Mac window.
+    private static let queue = DispatchQueue(label: "DeskLink.input", qos: .userInteractive)
+    static func perform(_ input: RemoteInput, on display: CGDirectDisplayID) {
+        queue.async { DesktopControl(display: display).apply(input) }
+    }
+
     let display: CGDirectDisplayID
     let source = CGEventSource(stateID: .privateState)
     private func point(_ x: Double, _ y: Double) -> CGPoint {
@@ -99,23 +105,49 @@ struct DesktopControl {
         event?.setIntegerValueField(.mouseEventClickState, value: count)
         event?.post(tap: .cghidEventTap)
     }
+    private func hold(_ milliseconds: UInt32) { usleep(milliseconds * 1000) }
+    private func key(_ code: CGKeyCode, _ flags: CGEventFlags = []) {
+        for down in [true, false] {
+            let event = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: down)
+            event?.flags = flags
+            event?.post(tap: .cghidEventTap)
+        }
+    }
+    static let keys: [String: (CGKeyCode, CGEventFlags)] = [
+        "return": (36, []), "delete": (51, []), "tab": (48, []), "escape": (53, []),
+        "left": (123, []), "right": (124, []), "up": (126, []), "down": (125, []),
+        "copy": (8, .maskCommand), "cut": (7, .maskCommand), "paste": (9, .maskCommand),
+        "selectAll": (0, .maskCommand), "undo": (6, .maskCommand), "find": (3, .maskCommand),
+        "spotlight": (49, .maskCommand), "switchApp": (48, .maskCommand),
+        "closeWindow": (13, .maskCommand), "missionControl": (126, .maskControl),
+        "lock": (12, [.maskControl, .maskCommand]),
+    ]
     func apply(_ i: RemoteInput) {
         guard consoleAvailable(), CGPreflightPostEventAccess(), CGDisplayIsActive(display) != 0 else { return }
         let p = point(i.X, i.Y)
         switch i.kind {
+        case "move":
+            mouse(.mouseMoved, p)
         case "tap", "double", "right":
             let right = i.kind == "right"
+            // Move first so hover states and menus see the pointer before the press.
+            mouse(.mouseMoved, p)
             for count in 1...(i.kind == "double" ? 2 : 1) {
                 mouse(right ? .rightMouseDown : .leftMouseDown, p, right: right, count: Int64(count))
                 mouse(right ? .rightMouseUp : .leftMouseUp, p, right: right, count: Int64(count))
             }
         case "drag":
+            // Finder and most apps ignore a drag that arrives all at once.
             let end = point(i.EndX, i.EndY)
+            mouse(.mouseMoved, p)
             mouse(.leftMouseDown, p)
-            for step in 1...12 {
-                let t = Double(step) / 12
+            hold(80)
+            for step in 1...16 {
+                let t = Double(step) / 16
                 mouse(.leftMouseDragged, CGPoint(x: p.x + (end.x - p.x) * t, y: p.y + (end.y - p.y) * t))
+                hold(12)
             }
+            hold(60)
             mouse(.leftMouseUp, end)
         case "scroll":
             mouse(.mouseMoved, p)
@@ -140,14 +172,8 @@ struct DesktopControl {
             }
             sendChunk()
         case "key":
-            let keys: [String: CGKeyCode] = ["return":36, "delete":51, "tab":48, "escape":53, "left":123, "right":124, "up":126, "down":125, "copy":8, "paste":9, "selectAll":0, "undo":6, "spotlight":49, "switchApp":48]
-            guard let code = keys[i.key] else { return }
-            let command = ["copy","paste","selectAll","undo","spotlight","switchApp"].contains(i.key)
-            for down in [true, false] {
-                let event = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: down)
-                event?.flags = command ? .maskCommand : []
-                event?.post(tap: .cghidEventTap)
-            }
+            guard let entry = Self.keys[i.key] else { return }
+            key(entry.0, entry.1)
         default: break
         }
     }
