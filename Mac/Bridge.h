@@ -6,3 +6,6 @@ static inline char *prepareIdentity(const char *dir, const char *host) {
 static inline char *startServer(const char *dir, const char *host, int control) {
     return deskStart((char *)dir, (char *)host, control);
 }
+static inline char *offerProfile(const char *dir, const char *profile) {
+    return deskOfferProfile((char *)dir, (char *)profile);
+}

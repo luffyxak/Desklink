@@ -8,6 +8,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"net"
+	"os"
+	"path/filepath"
 	"regexp"
 	"sync"
 	"unsafe"
@@ -17,6 +19,10 @@ var current struct {
 	sync.RWMutex
 	s          *session
 	generation uint64
+}
+var offer struct {
+	sync.Mutex
+	o *profileOffer
 }
 var localName = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.local$`)
 
@@ -33,6 +39,51 @@ func deskPrepare(dir, host *C.char) *C.char {
 		return C.CString(err.Error())
 	}
 	return nil
+}
+
+// deskOfferProfile serves the certificate profile at a short-lived local address.
+// It returns JSON with the address and the root certificate fingerprint, or an error.
+//
+//export deskOfferProfile
+func deskOfferProfile(dir, profile *C.char) *C.char {
+	offer.Lock()
+	defer offer.Unlock()
+	if offer.o != nil {
+		offer.o.stop()
+		offer.o = nil
+	}
+	data, err := os.ReadFile(C.GoString(profile))
+	if err != nil || len(data) == 0 || len(data) > 64*1024 {
+		return result(map[string]string{"error": "Could not read the certificate profile."})
+	}
+	root, err := os.ReadFile(filepath.Join(C.GoString(dir), "DeskLink.cer"))
+	if err != nil {
+		return result(map[string]string{"error": "Could not read the certificate."})
+	}
+	n, err := localNetwork()
+	if err != nil {
+		return result(map[string]string{"error": err.Error()})
+	}
+	o, err := newProfileOffer(data, n)
+	if err != nil {
+		return result(map[string]string{"error": err.Error()})
+	}
+	url, err := o.listen(n.IP)
+	if err != nil {
+		return result(map[string]string{"error": fmt.Sprintf("Could not offer the certificate: %v", err)})
+	}
+	offer.o = o
+	return result(map[string]any{"url": url, "fingerprint": fingerprint(root, 8), "minutes": int(profileLifetime.Minutes())})
+}
+
+//export deskStopProfile
+func deskStopProfile() {
+	offer.Lock()
+	defer offer.Unlock()
+	if offer.o != nil {
+		offer.o.stop()
+		offer.o = nil
+	}
 }
 
 //export deskStart
