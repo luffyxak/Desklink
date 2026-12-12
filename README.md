@@ -2,6 +2,11 @@
   <img src="Bridge/web/icon.png" width="96" height="96" alt="DeskLink logo">
   <h1>DeskLink</h1>
   <p>See and control your Mac from your iPhone, and lock it when you walk away.</p>
+  <p>
+    <a href="https://github.com/luffyxak/Desklink/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/luffyxak/Desklink/build.yml?branch=main&label=build" alt="Build status"></a>
+    <img src="https://img.shields.io/badge/macOS-14%2B%20%C2%B7%20Apple%20silicon-black?logo=apple" alt="macOS 14 or later on Apple silicon">
+    <img src="https://img.shields.io/badge/Go-1.24-00ADD8?logo=go&logoColor=white" alt="Go 1.24">
+  </p>
   <p><a href="https://github.com/luffyxak/Desklink/releases/latest">Download for Mac</a> · <a href="docs/setup.md">Setup guide</a> · <a href="docs/setup.md#connection-help">Help</a></p>
 </div>
 
