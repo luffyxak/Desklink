@@ -52,7 +52,11 @@ Pick a pointer mode under the picture:
 
 Pinch to zoom in on small controls. Turn the phone sideways for a bigger picture, or tap **Hide controls** to give the picture the whole screen.
 
-To type, tap a text field on the Mac first, then use **Type on your Mac**. **Keys and shortcuts** has Return, arrows, copy, cut, paste, find, Spotlight, app switching, Mission Control, closing a window and **Lock Mac**.
+To type, tap a text field on the Mac first, then tap **Type on your Mac**. Each key goes to the Mac as you type it, using the Mac's own keyboard layout. **Return** (or Return on the iPhone keyboard) presses Return on the Mac and clears the box, and **⌫** deletes on the Mac even when the box is empty. For Spotlight, open **Keys and shortcuts**, tap **Spotlight**, type the name, then Return.
+
+**Apps** lists every app in Applications, System Applications and your own Applications folder, plus Finder. Type part of a name to filter, then tap an app, or press Go on the iPhone keyboard to open the first match. Apps is only there when remote control is on.
+
+**Keys and shortcuts** has Return, arrows, copy, cut, paste, find, Spotlight, app switching, Mission Control, closing a window and **Lock Mac**.
 
 If Wi-Fi drops for a moment, the last picture stays on screen, greyed out, while DeskLink reconnects.
 

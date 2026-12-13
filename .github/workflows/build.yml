@@ -26,11 +26,16 @@ jobs:
           go vet ./Bridge
           test -z "$(gofmt -l Bridge)"
       - name: Check the Safari viewer script
-        run: node --check Bridge/web/app.js
+        run: |
+          node --check Bridge/web/app.js
+          node --check Bridge/web/keys.js
+          node --test tests/viewer.test.js
       - name: Build the Mac app
         run: ./scripts/build.sh
       - name: Run the walk-away lock checks
         run: ./scripts/test-presence.sh
+      - name: Run the typing and app list checks
+        run: ./scripts/test-keyboard.sh
       - name: Build the iPhone project without signing
         run: |
           xcodebuild -project iPhone/DeskLinkPhone.xcodeproj \

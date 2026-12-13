@@ -31,7 +31,14 @@ button.quiet{background:none;border-color:transparent;color:var(--muted);font-si
 .segmented button{flex:1 0 auto;min-height:38px;padding:6px 10px;border:0;border-radius:9px;background:none;color:var(--muted);font-size:14px}
 .segmented button[aria-pressed=true]{background:var(--raised);color:#ececee}
 #gesture{margin:8px 2px 16px}
-#typing label{margin-bottom:6px}.textRow{gap:6px}.textRow input{flex:1}
+#typing label{margin-bottom:6px}.textRow{gap:6px}.textRow input{flex:1}#backspace{min-width:48px;font-size:18px;padding:8px 10px}
+.appsPanel{padding-bottom:6px}#appSearch{margin-bottom:10px}#appsNote{margin:0 2px 10px}#appsNote:empty{display:none}
+.apps{display:grid;grid-template-columns:repeat(auto-fill,minmax(80px,1fr));gap:2px;max-height:50svh;overflow-y:auto;overscroll-behavior:contain}
+.apps button{display:flex;flex-direction:column;align-items:center;gap:6px;min-height:0;padding:10px 4px 8px;border:0;border-radius:12px;background:none;font-size:12px;font-weight:400;line-height:1.25}
+.apps button:active{background:var(--raised)}.apps img,.apps .glyph{width:40px;height:40px}
+.apps .glyph{display:grid;place-items:center;border-radius:10px;background:var(--raised);color:var(--muted);font-size:17px;font-weight:600}
+.apps span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 details{margin-top:14px;border-top:1px solid var(--line)}summary{cursor:pointer;min-height:44px;padding:12px 0;color:var(--muted)}
 .keys{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:6px;padding-bottom:6px}.keys button{font-size:14px;padding:8px}
 #feedback{margin:14px auto;color:var(--warn);max-width:55ch;font-size:14px}#feedback:empty{display:none}

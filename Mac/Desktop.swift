@@ -8,6 +8,8 @@ struct RemoteInput: Decodable {
     let X, Y, EndX, EndY: Double
     let delta: Int
     let text, key: String
+    let count: Int  // how many times to press `key`; 0 means once
+    let app: Int    // index into the app list this session sent to the viewer
 }
 
 enum ConsoleState { case unlocked, locked, otherUser }
@@ -90,8 +92,10 @@ final class DesktopStream: NSObject, SCStreamOutput, SCStreamDelegate {
 struct DesktopControl {
     // Input runs off the main thread so a drag's pauses never stall the Mac window.
     private static let queue = DispatchQueue(label: "DeskLink.input", qos: .userInteractive)
-    static func perform(_ input: RemoteInput, on display: CGDirectDisplayID) {
-        queue.async { DesktopControl(display: display).apply(input) }
+    @MainActor static func perform(_ input: RemoteInput, on display: CGDirectDisplayID) {
+        // The keyboard layout is read here because Text Input Sources answer only on the main thread.
+        let typed = input.kind == "text" ? KeyLayout.strokes(for: input.text, layout: KeyLayout.current()) : []
+        queue.async { DesktopControl(display: display).apply(input, typed: typed) }
     }
 
     let display: CGDirectDisplayID
@@ -106,11 +110,31 @@ struct DesktopControl {
         event?.post(tap: .cghidEventTap)
     }
     private func hold(_ milliseconds: UInt32) { usleep(milliseconds * 1000) }
+    private static let modifierKeys: [(flag: CGEventFlags, code: CGKeyCode)] = [
+        (.maskCommand, 55), (.maskShift, 56), (.maskAlternate, 58), (.maskControl, 59),
+    ]
+    private func post(_ code: CGKeyCode, down: Bool, flags: CGEventFlags, modifier: Bool = false) {
+        guard let event = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: down) else { return }
+        if modifier { event.type = .flagsChanged }
+        event.flags = flags
+        event.post(tap: .cghidEventTap)
+    }
+    /// Presses a key the way a person does: modifiers go down first and come up last.
+    /// Some apps, and global shortcuts such as Spotlight's, look for the modifier keys themselves.
     private func key(_ code: CGKeyCode, _ flags: CGEventFlags = []) {
+        let modifiers = Self.modifierKeys.filter { flags.contains($0.flag) }
+        var held: CGEventFlags = []
+        for m in modifiers { held.insert(m.flag); post(m.code, down: true, flags: held, modifier: true) }
+        post(code, down: true, flags: flags)
+        post(code, down: false, flags: flags)
+        for m in modifiers.reversed() { held.remove(m.flag); post(m.code, down: false, flags: held, modifier: true) }
+    }
+    private func unicode(_ units: [UniChar]) {
         for down in [true, false] {
-            let event = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: down)
-            event?.flags = flags
-            event?.post(tap: .cghidEventTap)
+            guard let event = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: down) else { continue }
+            event.flags = []
+            event.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units)
+            event.post(tap: .cghidEventTap)
         }
     }
     static let keys: [String: (CGKeyCode, CGEventFlags)] = [
@@ -122,7 +146,7 @@ struct DesktopControl {
         "closeWindow": (13, .maskCommand), "missionControl": (126, .maskControl),
         "lock": (12, [.maskControl, .maskCommand]),
     ]
-    func apply(_ i: RemoteInput) {
+    func apply(_ i: RemoteInput, typed: [KeyLayout.Typed] = []) {
         guard consoleAvailable(), CGPreflightPostEventAccess(), CGDisplayIsActive(display) != 0 else { return }
         let p = point(i.X, i.Y)
         switch i.kind {
@@ -155,25 +179,21 @@ struct DesktopControl {
             event?.location = p
             event?.post(tap: .cghidEventTap)
         case "text":
-            var chunk: [UniChar] = []
-            func sendChunk() {
-                guard !chunk.isEmpty else { return }
-                for down in [true, false] {
-                    let event = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: down)
-                    event?.keyboardSetUnicodeString(stringLength: chunk.count, unicodeString: chunk)
-                    event?.post(tap: .cghidEventTap)
+            // A short pause between characters keeps fields that are still opening, such as
+            // Spotlight's, from dropping the first letters.
+            for (n, t) in typed.enumerated() {
+                if n > 0 { hold(4) }
+                switch t {
+                case .key(let stroke): key(stroke.code, stroke.flags)
+                case .unicode(let units): unicode(units)
                 }
-                chunk.removeAll(keepingCapacity: true)
             }
-            for scalar in i.text.unicodeScalars {
-                let units = String(scalar).utf16
-                if chunk.count + units.count > 20 { sendChunk() }
-                chunk.append(contentsOf: units)
-            }
-            sendChunk()
         case "key":
             guard let entry = Self.keys[i.key] else { return }
-            key(entry.0, entry.1)
+            for n in 0..<min(max(i.count, 1), 500) {
+                if n > 0 { hold(2) }
+                key(entry.0, entry.1)
+            }
         default: break
         }
     }

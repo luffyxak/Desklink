@@ -74,10 +74,9 @@ with tempfile.TemporaryDirectory(prefix="desklink-integration-") as tmp, sync_pl
                 tap_target("button")
                 assert await_json(directory, "clicked", native)["count"] == 1
                 tap_target("field")
-                page.get_by_label("Type on your Mac").fill("DeskLink 42")
-                page.get_by_role("button", name="Send", exact=True).tap()
-                page.get_by_text("Keys and shortcuts", exact=True).tap()
-                page.get_by_role("button", name="Return", exact=True).tap()
+                # Keys go across as they are typed; Return in the typing row presses Return on the Mac.
+                page.get_by_label("Type on your Mac").press_sequentially("DeskLink 42", delay=40)
+                page.locator("#typing").get_by_role("button", name="Return", exact=True).tap()
                 assert await_json(directory, "entered", native)["matched"]
                 print("PASS native click, text entry and Return in the disposable Mac window", flush=True)
                 page.set_viewport_size({"width":844,"height":390})

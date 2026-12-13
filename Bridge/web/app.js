@@ -39,6 +39,9 @@ function leave(message) {
   $("badge").classList.remove("live");
   $("feedback").textContent = message;
   $("text").value = $("code").value = "";
+  typed = "";
+  resetApps();
+  $("appsBox").open = false;
 }
 async function openViewer() {
   const res = await fetch("/state", {signal: AbortSignal.timeout(8000)});
@@ -233,10 +236,104 @@ desktop.onpointerup = e => {
   else if (g.mode === "pad") { if (!g.moved) send({kind:"tap", ...cursor}); }
   else if (!g.moved) send({kind:g.mode, ...end});
 };
-$("typing").onsubmit = async e => {
-  e.preventDefault(); const field = $("text"); const text = field.value;
-  if (text && await send({kind:"text",text}) && field.value === text) field.value = "";
+// Live typing: each change in the field is replayed on the Mac as it happens, so it behaves
+// like a keyboard. Waiting for a Send tap made it look as if typing did nothing.
+const field = $("text");
+let typed = "", composing = false;
+function pressDelete(times) {
+  for (; times > 0; times -= 500) send({kind:"key", key:"delete", count:Math.min(times, 500)});
+}
+function syncTyping() {
+  if (composing) return;
+  const edit = DeskKeys.textEdit(typed, field.value);
+  typed = field.value;
+  pressDelete(edit.remove);
+  for (const text of DeskKeys.pieces(edit.insert)) send({kind:"text", text});
+  // The Mac keeps what was typed; a short field keeps the next edit small.
+  if (typed.length > 300) field.value = typed = "";
+}
+field.addEventListener("compositionstart", () => { composing = true; });
+field.addEventListener("compositionend", () => { composing = false; syncTyping(); });
+field.addEventListener("input", e => { if (!e.isComposing) syncTyping(); });
+$("typing").onsubmit = e => {
+  e.preventDefault();
+  composing = false; syncTyping();
+  send({kind:"key", key:"return"});
+  field.value = typed = "";
 };
+// iOS sends no event for Delete in an empty field, so this button reaches text typed earlier.
+$("backspace").onclick = () => {
+  if (field.value) { field.value = [...field.value].slice(0, -1).join(""); syncTyping(); }
+  else pressDelete(1);
+};
+
+// Apps: the Mac sends its list once per session; the viewer opens one by its place in that list.
+let apps = null, appButtons = new Map(), appsEpoch = -1;
+function resetApps() {
+  apps = null; appButtons = new Map(); appsEpoch = -1;
+  $("apps").replaceChildren(); $("appsNote").textContent = ""; $("appSearch").value = "";
+}
+function appButton(app) {
+  const b = document.createElement("button");
+  b.type = "button";
+  let icon;
+  if (app.icon) {
+    icon = document.createElement("img");
+    icon.src = "/appicon?id=" + app.id; icon.alt = ""; icon.loading = "lazy"; icon.decoding = "async";
+    icon.width = icon.height = 40;
+  } else {
+    icon = document.createElement("span"); icon.className = "glyph"; icon.textContent = [...app.name][0] || "?";
+    icon.setAttribute("aria-hidden", "true");
+  }
+  const name = document.createElement("span"); name.textContent = app.name;
+  b.append(icon, name);
+  b.onclick = () => openApp(app);
+  return b;
+}
+async function openApp(app) {
+  $("appsNote").textContent = "Opening " + app.name + "…";
+  if (await send({kind:"open", app:app.id})) {
+    setTimeout(() => { if ($("appsNote").textContent === "Opening " + app.name + "…") $("appsNote").textContent = ""; }, 2500);
+  } else $("appsNote").textContent = "";
+}
+function showApps() {
+  if (!apps) return;
+  const list = DeskKeys.matchApps(apps, $("appSearch").value);
+  $("apps").replaceChildren(...list.map(a => appButtons.get(a.id)));
+  if (!list.length) $("appsNote").textContent = apps.length ? "No app with that name." : "No apps found on your Mac.";
+  else if (!$("appsNote").textContent.startsWith("Opening")) $("appsNote").textContent = "";
+}
+async function loadApps() {
+  const id = epoch;
+  if (appsEpoch === id) return;
+  appsEpoch = id;
+  $("appsNote").textContent = "Reading the apps on your Mac…";
+  for (let tries = 0; tries < 20 && id === epoch; tries++) {
+    try {
+      const r = await fetch("/apps", {signal: AbortSignal.timeout(8000)});
+      if (id !== epoch) return;
+      if (r.status === 401 || r.status === 410) return leave("Session ended.");
+      if (!r.ok) throw Error();
+      const state = await r.json();
+      if (state.ready) {
+        apps = state.apps;
+        appButtons = new Map(apps.map(a => [a.id, appButton(a)]));
+        $("appsNote").textContent = "";
+        return showApps();
+      }
+    } catch {}
+    await new Promise(r => setTimeout(r, 700));
+  }
+  if (id === epoch) { appsEpoch = -1; $("appsNote").textContent = "Your Mac didn’t send its app list. Close and open Apps to try again."; }
+}
+$("appsBox").addEventListener("toggle", () => { if ($("appsBox").open && !apps) loadApps(); });
+$("appSearch").addEventListener("input", showApps);
+$("appSearch").addEventListener("keydown", e => {
+  if (e.key !== "Enter" || !apps) return;
+  e.preventDefault();
+  const first = DeskKeys.matchApps(apps, $("appSearch").value)[0];
+  if (first) openApp(first);
+});
 const keys = {
   return:"Return", delete:"Backspace", tab:"Tab", escape:"Esc",
   left:"←", up:"↑", down:"↓", right:"→",

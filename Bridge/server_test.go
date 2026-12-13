@@ -220,3 +220,89 @@ func TestWireFormat(t *testing.T) {
 		t.Fatal("native input contract")
 	}
 }
+
+func TestAppsListIconAndOpen(t *testing.T) {
+	s := testSession(true)
+	c := pair(t, s)
+	<-s.events
+	w := call(s, "GET", "/apps", "", c)
+	var got struct {
+		Ready bool
+		Apps  []struct {
+			ID   int
+			Name string
+			Icon bool
+		}
+	}
+	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &got) != nil || got.Ready || len(got.Apps) != 0 {
+		t.Fatal("apps before the Mac sends its list", w.Code, w.Body.String())
+	}
+	if w = call(s, "POST", "/input", `{"kind":"open","app":0}`, c); w.Code != 400 {
+		t.Fatal("opened an app that was never listed", w.Code)
+	}
+	icon := append([]byte("\x89PNG\r\n\x1a\n"), 1, 2, 3)
+	if err := s.setApps([]app{{Name: "Safari", Icon: icon}, {Name: "Notes", Icon: []byte("not a png")}}); err != nil {
+		t.Fatal(err)
+	}
+	w = call(s, "GET", "/apps", "", c)
+	if json.Unmarshal(w.Body.Bytes(), &got) != nil || !got.Ready || len(got.Apps) != 2 || got.Apps[1].Name != "Notes" || !got.Apps[0].Icon || got.Apps[1].Icon {
+		t.Fatal("app list", w.Body.String())
+	}
+	if w = call(s, "GET", "/appicon?id=0", "", c); w.Code != 200 || !bytes.Equal(w.Body.Bytes(), icon) || w.Header().Get("Content-Type") != "image/png" {
+		t.Fatal("icon", w.Code)
+	}
+	for _, q := range []string{"1", "2", "-1", "x"} {
+		if w = call(s, "GET", "/appicon?id="+q, "", c); w.Code != 404 {
+			t.Fatal("icon", q, w.Code)
+		}
+	}
+	if w = call(s, "POST", "/input", `{"kind":"open","app":1}`, c); w.Code != 204 {
+		t.Fatal(w.Code)
+	}
+	if e := <-s.events; e.Input.Kind != "open" || e.Input.App != 1 {
+		t.Fatal("open round trip", e.Input)
+	}
+	for _, body := range []string{`{"kind":"open","app":2}`, `{"kind":"open","app":-1}`} {
+		if w = call(s, "POST", "/input", body, c); w.Code != 400 {
+			t.Fatal(body, w.Code)
+		}
+	}
+	if err := s.setApps([]app{{Name: ""}}); err == nil {
+		t.Fatal("accepted an app with no name")
+	}
+	if err := s.setApps(make([]app, maxApps+1)); err == nil {
+		t.Fatal("accepted too many apps")
+	}
+}
+
+func TestAppsNeedControl(t *testing.T) {
+	s := testSession(false)
+	c := pair(t, s)
+	s.setApps([]app{{Name: "Safari", Icon: []byte("\x89PNG\r\n\x1a\n")}})
+	if w := call(s, "GET", "/apps", "", c); w.Code != 403 {
+		t.Fatal(w.Code)
+	}
+	if w := call(s, "GET", "/appicon?id=0", "", c); w.Code != 404 {
+		t.Fatal(w.Code)
+	}
+	if w := call(s, "GET", "/apps", "", nil); w.Code != 401 {
+		t.Fatal("apps without pairing", w.Code)
+	}
+}
+
+func TestKeyRepeatCount(t *testing.T) {
+	s := testSession(true)
+	c := pair(t, s)
+	<-s.events
+	if w := call(s, "POST", "/input", `{"kind":"key","key":"delete","count":12}`, c); w.Code != 204 {
+		t.Fatal(w.Code)
+	}
+	if e := <-s.events; e.Input.Count != 12 || e.Input.Key != "delete" {
+		t.Fatal("count round trip", e.Input)
+	}
+	for _, body := range []string{`{"kind":"key","key":"delete","count":501}`, `{"kind":"key","key":"delete","count":-1}`} {
+		if w := call(s, "POST", "/input", body, c); w.Code != 400 {
+			t.Fatal(body, w.Code)
+		}
+	}
+}

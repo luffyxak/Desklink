@@ -19,7 +19,8 @@ DeskLink runs on your Mac and shares one display over your Wi-Fi. You open it in
 ## What it does
 
 - **Mirror a display.** Pick a display in the macOS sharing picker and watch it live in iPhone Safari.
-- **Control the Mac.** Click, right-click, drag, scroll, type and send shortcuts. Trackpad mode moves the pointer like a laptop trackpad, and a long press right-clicks.
+- **Control the Mac.** Click, right-click, drag, scroll, type and send shortcuts. Trackpad mode moves the pointer like a laptop trackpad, and a long press right-clicks. Keys reach the Mac as you type them, so Spotlight, search boxes and chats work like they do with a real keyboard.
+- **Open any app.** The Apps list shows every app on the Mac with its icon. Search by name and tap one to open it.
 - **Lock when you leave.** The Mac locks after about 15 seconds without your iPhone nearby, and wakes the display when you come back. You still unlock with Touch ID or your password.
 - **Stay out of the way.** DeskLink lives in the menu bar, so closing the window keeps sharing and the walk-away lock running.
 
