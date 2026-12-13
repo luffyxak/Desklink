@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"crypto/rand"
 	"crypto/subtle"
 	"crypto/tls"
@@ -31,7 +32,19 @@ type input struct {
 	Delta            int    `json:"delta"`
 	Text             string `json:"text"`
 	Key              string `json:"key"`
+	Count            int    `json:"count"`
+	App              int    `json:"app"`
 }
+
+// app is one launchable Mac app. The Mac sends the list; the viewer opens an app by its index.
+type app struct {
+	Name string `json:"name"`
+	Icon []byte `json:"icon"`
+}
+
+const maxApps = 1500
+const maxIconBytes = 64 * 1024
+
 type event struct {
 	Kind   string `json:"kind"`
 	Detail string `json:"detail,omitempty"`
@@ -50,6 +63,8 @@ type session struct {
 	frame                    []byte
 	seq                      uint64
 	changed                  chan struct{}
+	apps                     []app
+	appsReady                bool
 }
 
 func newSession(host string, subnet *net.IPNet, control bool) *session {
@@ -96,6 +111,33 @@ func (s *session) publish(frame []byte) {
 	close(s.changed)
 	s.changed = make(chan struct{})
 }
+
+// setApps stores the Mac's app list. Entries with an empty or oversized name are rejected
+// so the viewer never shows an app the Mac cannot open by the same index.
+func (s *session) setApps(list []app) error {
+	if len(list) > maxApps {
+		return fmt.Errorf("too many apps")
+	}
+	for i := range list {
+		if list[i].Name == "" || len(list[i].Name) > 256 {
+			return fmt.Errorf("invalid app name")
+		}
+		if len(list[i].Icon) > maxIconBytes || (len(list[i].Icon) > 0 && !bytes.HasPrefix(list[i].Icon, pngMagic)) {
+			list[i].Icon = nil
+		}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return nil
+	}
+	s.apps = list
+	s.appsReady = true
+	return nil
+}
+
+var pngMagic = []byte("\x89PNG\r\n\x1a\n")
+
 func (s *session) serve(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Referrer-Policy", "no-referrer")
@@ -111,7 +153,7 @@ func (s *session) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.Method == http.MethodGet {
-		files := map[string][2]string{"/": {"index.html", "text/html; charset=utf-8"}, "/app.js": {"app.js", "text/javascript"}, "/style.css": {"style.css", "text/css"}, "/icon.png": {"icon.png", "image/png"}, "/manifest.webmanifest": {"manifest.webmanifest", "application/manifest+json"}}
+		files := map[string][2]string{"/": {"index.html", "text/html; charset=utf-8"}, "/app.js": {"app.js", "text/javascript"}, "/keys.js": {"keys.js", "text/javascript"}, "/style.css": {"style.css", "text/css"}, "/icon.png": {"icon.png", "image/png"}, "/manifest.webmanifest": {"manifest.webmanifest", "application/manifest+json"}}
 		if f, ok := files[r.URL.Path]; ok {
 			b, err := assets.ReadFile("web/" + f[0])
 			if err != nil {
@@ -215,12 +257,36 @@ func (s *session) serve(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Frame", strconv.FormatUint(seq, 10))
 		w.Write(frame)
 		s.mu.Lock()
+	case r.Method == "GET" && r.URL.Path == "/apps":
+		if !s.control {
+			http.Error(w, "View only", 403)
+			return
+		}
+		type entry struct {
+			ID   int    `json:"id"`
+			Name string `json:"name"`
+			Icon bool   `json:"icon"`
+		}
+		list := make([]entry, len(s.apps))
+		for i, a := range s.apps {
+			list[i] = entry{i, a.Name, len(a.Icon) > 0}
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]any{"ready": s.appsReady, "apps": list})
+	case r.Method == "GET" && r.URL.Path == "/appicon":
+		id, err := strconv.Atoi(r.URL.Query().Get("id"))
+		if !s.control || err != nil || id < 0 || id >= len(s.apps) || len(s.apps[id].Icon) == 0 {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "image/png")
+		w.Write(s.apps[id].Icon)
 	case r.Method == "POST" && r.URL.Path == "/input":
 		if !s.control {
 			http.Error(w, "View only", 403)
 			return
 		}
-		if !in.valid() {
+		if !in.valid() || (in.Kind == "open" && in.App >= len(s.apps)) {
 			http.Error(w, "Invalid input", 400)
 			return
 		}
@@ -259,7 +325,12 @@ func (i input) valid() bool {
 		return i.Delta >= -1600 && i.Delta <= 1600
 	case "text":
 		return len(i.Text) > 0 && len(i.Text) <= 1024
+	case "open":
+		return i.App >= 0
 	case "key":
+		if i.Count < 0 || i.Count > 500 {
+			return false
+		}
 		switch i.Key {
 		case "return", "delete", "tab", "escape", "left", "right", "up", "down", "copy", "cut", "paste", "selectAll", "undo", "find", "spotlight", "switchApp", "closeWindow", "missionControl", "lock":
 			return true

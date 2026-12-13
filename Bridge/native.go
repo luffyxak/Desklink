@@ -152,6 +152,22 @@ func deskNext() *C.char {
 	}
 }
 
+// deskSetApps hands the viewer the Mac's app list for the current session.
+// The JSON is an array of {"name", "icon"} with the icon as base64 PNG.
+//
+//export deskSetApps
+func deskSetApps(generation C.ulonglong, list *C.char) {
+	var apps []app
+	if json.Unmarshal([]byte(C.GoString(list)), &apps) != nil {
+		return
+	}
+	current.RLock()
+	defer current.RUnlock()
+	if current.s != nil && uint64(generation) == current.generation {
+		current.s.setApps(apps)
+	}
+}
+
 //export deskPublish
 func deskPublish(generation C.ulonglong, data unsafe.Pointer, length C.int) {
 	current.RLock()

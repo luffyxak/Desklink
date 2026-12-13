@@ -48,6 +48,7 @@ final class Host: NSObject, ObservableObject, SCContentSharingPickerObserver {
     private var pickerFilter: SCContentFilter?
     private var observingPicker = false
     private var observers: [NSObjectProtocol] = []
+    private var apps = AppCatalog(entries: [])
     private let dir: URL
     private var hostname: String { ((SCDynamicStoreCopyLocalHostName(nil) as String?) ?? "").lowercased() + ".local" }
 
@@ -226,6 +227,7 @@ final class Host: NSObject, ObservableObject, SCContentSharingPickerObserver {
         code = pin; address = url; generation = id; paired = false; active = true
         message = filter == nil ? "Open the link on your iPhone and enter this code within three minutes." : "Starting screen capture…"
         if filter != nil { startCapture() }
+        if allowControl { loadApps(for: id) }
         let newTimer = Timer(timeInterval: 0.05, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.poll() }
         }
@@ -247,11 +249,26 @@ final class Host: NSObject, ObservableObject, SCContentSharingPickerObserver {
                 message = allowControl ? "Your iPhone can view and control this display." : "Your iPhone can view this display."
                 if capture == nil { startCapture() }
             case "input":
-                if paired, captureReady, allowControl, let input = event.input { DesktopControl.perform(input, on: displayID) }
+                guard paired, captureReady, allowControl, let input = event.input else { break }
+                if input.kind == "open" { apps.open(input.app) }
+                else { DesktopControl.perform(input, on: displayID) }
             case "ended": stop(event.detail ?? "Session ended."); return
             default: break
             }
         }
+    }
+    /// Reads the installed apps and their icons off the main thread, then hands the list to the viewer.
+    private func loadApps(for id: UInt64) {
+        Task.detached(priority: .utility) { [weak self] in
+            let catalog = AppCatalog.scan()
+            let json = catalog.viewerJSON()
+            await self?.useApps(catalog, json: json, generation: id)
+        }
+    }
+    private func useApps(_ catalog: AppCatalog, json: String, generation id: UInt64) {
+        guard active, generation == id else { return }
+        apps = catalog
+        setApps(id, json)
     }
     private func startCapture() {
         let id = generation
@@ -280,6 +297,7 @@ final class Host: NSObject, ObservableObject, SCContentSharingPickerObserver {
         guard active else { if wasChoosing { message = reason }; return }
         pickerFilter = nil
         active = false; generation = 0; paired = false; captureReady = false; code = ""; address = ""
+        apps = AppCatalog(entries: [])
         timer?.invalidate(); timer = nil
         deskStop()
         captureTask?.cancel(); captureTask = nil

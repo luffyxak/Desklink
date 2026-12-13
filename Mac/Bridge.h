@@ -9,3 +9,6 @@ static inline char *startServer(const char *dir, const char *host, int control) 
 static inline char *offerProfile(const char *dir, const char *profile) {
     return deskOfferProfile((char *)dir, (char *)profile);
 }
+static inline void setApps(unsigned long long generation, const char *list) {
+    deskSetApps(generation, (char *)list);
+}
